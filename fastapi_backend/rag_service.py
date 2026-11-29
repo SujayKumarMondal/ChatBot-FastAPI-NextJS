@@ -37,6 +37,8 @@ CHUNK_OVERLAP = 200
 TOP_K = 5
 EMBEDDING_RETRIES = 3
 EMBEDDING_RETRY_MAX_DELAY = 15
+EMBEDDING_TRANSIENT_RETRIES = 1
+EMBEDDING_TRANSIENT_RETRY_DELAY = 0.5
 logger = logging.getLogger(__name__)
 
 SUPPORTED_EXTENSIONS = {".pdf", ".txt", ".csv", ".docx", ".png", ".jpg", ".jpeg"}
@@ -281,23 +283,39 @@ def _embedding_config() -> tuple[str, str, str]:
 
 
 def _post_with_rate_limit_retry(*args, **kwargs) -> requests.Response:
-    for attempt in range(EMBEDDING_RETRIES + 1):
-        response = requests.post(*args, **kwargs)
-        if response.status_code != 429:
-            return response
+    rate_limit_retries = 0
+    transient_retries = 0
+    while True:
         try:
-            error_body = response.json().get("error", {})
-            error_code = str(error_body.get("code") or "").lower() if isinstance(error_body, dict) else ""
-        except (ValueError, AttributeError):
-            error_code = ""
-        if error_code in {"insufficient_quota", "billing_hard_limit_reached"} or attempt == EMBEDDING_RETRIES:
-            return response
-        try:
-            retry_after = float(response.headers.get("Retry-After", ""))
-        except (TypeError, ValueError):
-            retry_after = min(0.5 * (2 ** attempt), EMBEDDING_RETRY_MAX_DELAY)
-        time.sleep(min(max(retry_after, 0), EMBEDDING_RETRY_MAX_DELAY))
-    return response
+            response = requests.post(*args, **kwargs)
+        except requests.ConnectionError:
+            if transient_retries >= EMBEDDING_TRANSIENT_RETRIES:
+                raise
+            transient_retries += 1
+            time.sleep(EMBEDDING_TRANSIENT_RETRY_DELAY)
+            continue
+
+        if response.status_code == 429:
+            try:
+                error_body = response.json().get("error", {})
+                error_code = str(error_body.get("code") or "").lower() if isinstance(error_body, dict) else ""
+            except (ValueError, AttributeError):
+                error_code = ""
+            if error_code in {"insufficient_quota", "billing_hard_limit_reached"} or rate_limit_retries == EMBEDDING_RETRIES:
+                return response
+            try:
+                retry_after = float(response.headers.get("Retry-After", ""))
+            except (TypeError, ValueError):
+                retry_after = min(0.5 * (2 ** rate_limit_retries), EMBEDDING_RETRY_MAX_DELAY)
+            rate_limit_retries += 1
+            time.sleep(min(max(retry_after, 0), EMBEDDING_RETRY_MAX_DELAY))
+            continue
+
+        if response.status_code in {500, 502, 503, 504} and transient_retries < EMBEDDING_TRANSIENT_RETRIES:
+            transient_retries += 1
+            time.sleep(EMBEDDING_TRANSIENT_RETRY_DELAY)
+            continue
+        return response
 
 
 def _embed(

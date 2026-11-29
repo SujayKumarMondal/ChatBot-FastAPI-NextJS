@@ -141,6 +141,8 @@ In Render dashboard → Service → Health Check:
 Create `frontend/.env.production`:
 ```
 VITE_API_URL=https://chatpaat-api.render.com
+VITE_GOOGLE_CLIENT_ID=your-google-oauth-client-id
+VITE_GITHUB_CLIENT_ID=your-github-oauth-client-id
 ```
 
 **3.2. Create Render Service for Frontend**
@@ -165,7 +167,11 @@ VITE_API_URL=https://chatpaat-api.render.com
 In Render dashboard:
 ```
 VITE_API_URL=https://chatpaat-api.render.com
+VITE_GOOGLE_CLIENT_ID=your-google-oauth-client-id
+VITE_GITHUB_CLIENT_ID=your-github-oauth-client-id
 ```
+
+OAuth client IDs are public identifiers and are embedded in the frontend build. Keep provider client secrets in the backend environment only.
 
 **3.4. Deploy**
 - Click "Deploy"

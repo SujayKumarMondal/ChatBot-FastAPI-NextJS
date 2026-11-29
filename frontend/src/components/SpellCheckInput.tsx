@@ -127,7 +127,7 @@ export default function SpellCheckInput({
           className="relative inline-block"
         >
           <span
-            className="underline decoration-red-500 decoration-2 underline-offset-2 cursor-pointer hover:bg-red-500/20 px-0.5 rounded transition-colors"
+            className="underline decoration-primary/60 decoration-1 underline-offset-2 cursor-pointer hover:bg-primary/10 px-0.5 rounded transition-colors"
             onClick={() => setActiveErrorIndex(activeErrorIndex === errorIndex ? null : errorIndex)}
           >
             {error.word}
@@ -230,9 +230,9 @@ export default function SpellCheckInput({
         onKeyDown={onKeyDown}
         onPaste={onPaste}
         placeholder={placeholder}
+        spellCheck={false}
         className={`relative w-full resize-none min-h-[50px] max-h-[150px] rounded-md border border-input bg-muted/40 px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 placeholder:text-muted-foreground shadow-sm transition ${className}`}
         style={{
-          font: "inherit",
           lineHeight: "1.5",
           whiteSpace: "pre-wrap",
           wordWrap: "break-word",
