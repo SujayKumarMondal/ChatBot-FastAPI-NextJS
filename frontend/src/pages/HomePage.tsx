@@ -29,7 +29,6 @@ import { AnimatePresence, motion } from "framer-motion";
 interface MessageType {
   role: "user" | "assistant";
   content: string;
-  sources?: RagSource[];
   id?: string | number;
   attachments?: MessageAttachment[];
 }
@@ -51,14 +50,6 @@ interface ChatDocument {
   filename: string;
 }
 
-interface RagSource {
-  document_id: string;
-  filename: string;
-  chunk_index: number;
-  score: number;
-  excerpt: string;
-}
-
 interface PendingAttachment {
   file: File;
   previewUrl?: string;
@@ -78,6 +69,13 @@ const getWelcomeMessage = (first_name?: string, username?: string): MessageType 
   role: "assistant",
   content: `Welcome${first_name ? ` ${first_name}` : username ? ` ${username}` : ""}! I'm here to assist you.`,
 });
+
+const hideSourceCitations = (content: string) =>
+  content
+    .replace(/\s*\[Source:\s*[^\]\r\n]+\]/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 
 export default function Homepage() {
   const navigate = useNavigate();
@@ -299,8 +297,7 @@ export default function Homepage() {
         }
         const assistantMessage: MessageType = {
           role: "assistant",
-          content: res.reply,
-          sources: Array.isArray(res.sources) ? res.sources : [],
+          content: hideSourceCitations(res.reply),
         };
         setMessages((previous) => {
           if (variables.editMessageId !== undefined) {
@@ -328,11 +325,13 @@ export default function Homepage() {
         });
         // Invalidate cache to force refetch
         queryClient.invalidateQueries({ queryKey: ["chatMessages", variables.chat_id] });
+        window.dispatchEvent(new Event("chatpaat:refresh-chats"));
         console.log(`🔄 Invalidated cache for chat ${variables.chat_id}`);
       }
     },
     onError: (error: unknown, variables) => {
       console.error("❌ Error sending message:", error);
+      window.dispatchEvent(new Event("chatpaat:refresh-chats"));
       const errorMessage = error instanceof Error ? error.message : "Failed to send message. Please check your connection.";
       if (variables.editMessageId === undefined) {
         setMessages((prev) => [
@@ -423,7 +422,7 @@ export default function Homepage() {
         const loadedMessages = chatData.map((m: ChatHistoryRecord) => ({
           id: m.id,
           role: m.role,
-          content: m.content,
+          content: m.role === "assistant" ? hideSourceCitations(m.content) : m.content,
           ...(savedAttachments[String(m.id)]
             ? { attachments: savedAttachments[String(m.id)] }
             : {}),
@@ -470,6 +469,13 @@ export default function Homepage() {
       console.log(`🆕 New chat - navigating to /chats/${chatID}`);
       hasLoadedChatRef.current[chatID] = true;
       navigate(`/chats/${chatID}`);
+      window.dispatchEvent(new CustomEvent("chatpaat:chat-created", {
+        detail: {
+          id: chatID,
+          title: content.trim().split(/\s+/).join(" ").slice(0, 50),
+          created_at: new Date().toISOString(),
+        },
+      }));
       // Note: Navigation is async, but we'll send message anyway
       // React Router will update the URL, which triggers chat_uid change
       // The message will be cached, and new chat data will be fetched
@@ -898,20 +904,6 @@ export default function Homepage() {
                 >
                   {msg.content.replace(/<br\s*\/?>/gi, "  \n")}
                 </ReactMarkdown>
-                {!!msg.sources?.length && (
-                  <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border/70 pt-3">
-                    <span className="text-xs font-medium text-muted-foreground">Sources</span>
-                    {msg.sources.map((source, sourceIndex) => (
-                      <span
-                        key={`${source.document_id}-${source.chunk_index}-${sourceIndex}`}
-                        title={source.excerpt}
-                        className="inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-2.5 py-1 text-xs text-foreground"
-                      >
-                        {source.filename} · chunk {source.chunk_index}
-                      </span>
-                    ))}
-                  </div>
-                )}
                 <motion.button
                   onClick={() => handleCopyMessage(msg.content, msg.id ?? `assistant-${idx}`)}
                   className="absolute top-2 right-2 p-2 rounded-md bg-muted hover:bg-muted/80 opacity-0 group-hover:opacity-100 transition-all"

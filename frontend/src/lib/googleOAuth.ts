@@ -1,8 +1,10 @@
 import { getApiBaseUrl } from "./config";
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+const GITHUB_CLIENT_ID = import.meta.env.VITE_GITHUB_CLIENT_ID || "";
 const GOOGLE_STATE_KEY = "google_oauth_state";
 const GITHUB_STATE_KEY = "github_oauth_state";
+let cachedGithubClientId: string | null = null;
 
 const createOAuthState = () => {
   const randomBytes = crypto.getRandomValues(new Uint8Array(32));
@@ -24,8 +26,6 @@ export async function startGoogleOAuthRedirect(): Promise<void> {
     response_type: "code",
     state,
     scope: "openid email profile",
-    access_type: "offline",
-    prompt: "select_account",
   });
 
   await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
@@ -33,20 +33,25 @@ export async function startGoogleOAuthRedirect(): Promise<void> {
 }
 
 export async function startGithubOAuthRedirect(): Promise<void> {
-  const response = await fetch(`${getApiBaseUrl()}/api/auth/github/config/`);
-  if (!response.ok) {
-    throw new Error("GitHub Sign-In is not configured.");
-  }
+  let clientId = GITHUB_CLIENT_ID || cachedGithubClientId;
+  if (!clientId) {
+    const response = await fetch(`${getApiBaseUrl()}/api/auth/github/config/`);
+    if (!response.ok) {
+      throw new Error("GitHub Sign-In is not configured.");
+    }
 
-  const config = await response.json() as { client_id?: string };
-  if (!config.client_id) {
+    const config = await response.json() as { client_id?: string };
+    clientId = config.client_id || "";
+  }
+  if (!clientId) {
     throw new Error("GitHub Sign-In is not configured.");
   }
+  cachedGithubClientId = clientId;
 
   const state = createOAuthState();
   sessionStorage.setItem(GITHUB_STATE_KEY, state);
   const params = new URLSearchParams({
-    client_id: config.client_id,
+    client_id: clientId,
     scope: "read:user user:email",
     state,
   });

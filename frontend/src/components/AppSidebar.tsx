@@ -81,7 +81,6 @@ export function AppSidebar() {
       console.log("✅ State updated with chats");
     } catch (error) {
       console.error("❌ Error fetching chats:", error);
-      setAllChats([]);
     }
   }, [user, token, isLoading]);
 
@@ -89,7 +88,28 @@ export function AppSidebar() {
   useEffect(() => {
     console.log("🔔 AppSidebar useEffect triggered - isLoading:", isLoading, "user:", user?.id, "refreshTrigger:", refreshTrigger);
     fetchChatsData();
-  }, [user?.id, isLoading, refreshTrigger]); // Only depend on user.id, not the whole user object or fetchChatsData
+  }, [fetchChatsData, refreshTrigger]);
+
+  useEffect(() => {
+    const handleChatCreated = (event: Event) => {
+      const chat = (event as CustomEvent<IChat>).detail;
+      if (!chat || typeof chat.id !== "string" || !chat.title) return;
+      setAllChats((previous) => [
+        chat,
+        ...previous.filter((existingChat) => existingChat.id !== chat.id),
+      ]);
+    };
+    const refreshChats = () => {
+      void fetchChatsData();
+    };
+
+    window.addEventListener("chatpaat:chat-created", handleChatCreated);
+    window.addEventListener("chatpaat:refresh-chats", refreshChats);
+    return () => {
+      window.removeEventListener("chatpaat:chat-created", handleChatCreated);
+      window.removeEventListener("chatpaat:refresh-chats", refreshChats);
+    };
+  }, [fetchChatsData]);
 
   // Also refetch when window regains focus
   useEffect(() => {

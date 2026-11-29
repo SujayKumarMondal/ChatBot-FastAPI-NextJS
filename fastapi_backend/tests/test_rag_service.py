@@ -163,6 +163,32 @@ def test_embedding_retries_temporary_rate_limit(monkeypatch):
     assert len(calls) == 2
 
 
+def test_embedding_retries_a_transient_connection_error(monkeypatch):
+    class EmbeddingResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"data": [{"index": 0, "embedding": [0.25, 0.75]}]}
+
+    calls = []
+
+    def post(*_args, **_kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise requests.ConnectionError("temporary network failure")
+        return EmbeddingResponse()
+
+    monkeypatch.setattr(rag_service, "_embedding_config", lambda: ("key", "https://embed.test/v1", "test-model"))
+    monkeypatch.setattr(rag_service.requests, "post", post)
+    monkeypatch.setattr(rag_service.time, "sleep", lambda _delay: None)
+
+    assert _embed(["content"]) == [[0.25, 0.75]]
+    assert len(calls) == 2
+
+
 def test_embedding_quota_error_does_not_retry(monkeypatch):
     response = requests.Response()
     response.status_code = 429
